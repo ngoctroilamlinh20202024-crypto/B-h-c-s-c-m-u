@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bé Học Màu Sắc</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            touch-action: none;
+            overflow: hidden;
+            background: #f0f9ff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .drag-item {
+            transition: transform 0.2s;
+            cursor: grab;
+            z-index: 10;
+        }
+        .drag-item:active {
+            cursor: grabbing;
+            transform: scale(1.1);
+        }
+        .drop-zone {
+            transition: all 0.3s;
+            border: 4px dashed transparent;
+        }
+        .drop-zone.hover {
+            transform: scale(1.05);
+            border-color: rgba(0,0,0,0.2);
+        }
+        .success-pop {
+            animation: pop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes pop {
+            0% { transform: scale(0); }
+            100% { transform: scale(1); }
+        }
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: #f00;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between h-screen p-4">
+
+    <!-- Header -->
+    <div class="text-center mt-2">
+        <h1 class="text-3xl font-bold text-gray-700">🎨 Bé Học Màu Sắc</h1>
+        <p class="text-lg text-gray-500">Kéo các đồ vật vào đúng thùng màu nhé!</p>
+    </div>
+
+    <!-- Cửa sổ chúc mừng -->
+    <div id="win-modal" class="fixed inset-0 bg-black/50 hidden z-50 flex items-center justify-center">
+        <div class="bg-white p-8 rounded-3xl text-center shadow-2xl success-pop max-w-sm mx-4">
+            <h2 class="text-4xl mb-4">🌟 Tuyệt Vời! 🌟</h2>
+            <p class="text-xl mb-6">Bé đã hoàn thành xuất sắc!</p>
+            <button onclick="resetGame()" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full text-xl transition shadow-lg">
+                Chơi lại nào
+            </button>
+        </div>
+    </div>
+
+    <!-- Khu vực đồ vật (Source) -->
+    <div id="items-container" class="flex flex-wrap justify-center gap-6 p-4 bg-white/50 rounded-2xl shadow-inner min-h-[120px] w-full max-w-2xl">
+        <!-- Items will be generated here -->
+    </div>
+
+    <!-- Khu vực thùng màu (Targets) -->
+    <div class="flex justify-around w-full max-w-3xl mb-8">
+        <div id="drop-red" data-color="red" class="drop-zone flex flex-col items-center p-4 rounded-2xl">
+            <div class="w-32 h-32 md:w-40 md:h-40 bg-red-500 rounded-b-3xl relative shadow-lg flex items-end justify-center pb-4">
+                 <div class="absolute -top-4 w-36 h-8 bg-red-600 rounded-full"></div>
+                 <span class="text-white font-bold text-xl">MÀU ĐỎ</span>
+            </div>
+            <div class="mt-4 flex flex-wrap justify-center gap-2 min-h-[40px]" id="placed-red"></div>
+        </div>
+
+        <div id="drop-blue" data-color="blue" class="drop-zone flex flex-col items-center p-4 rounded-2xl">
+            <div class="w-32 h-32 md:w-40 md:h-40 bg-blue-500 rounded-b-3xl relative shadow-lg flex items-end justify-center pb-4">
+                 <div class="absolute -top-4 w-36 h-8 bg-blue-600 rounded-full"></div>
+                 <span class="text-white font-bold text-xl">XANH</span>
+            </div>
+            <div class="mt-4 flex flex-wrap justify-center gap-2 min-h-[40px]" id="placed-blue"></div>
+        </div>
+
+        <div id="drop-yellow" data-color="yellow" class="drop-zone flex flex-col items-center p-4 rounded-2xl">
+            <div class="w-32 h-32 md:w-40 md:h-40 bg-yellow-400 rounded-b-3xl relative shadow-lg flex items-end justify-center pb-4">
+                 <div class="absolute -top-4 w-36 h-8 bg-yellow-500 rounded-full"></div>
+                 <span class="text-black font-bold text-xl">VÀNG</span>
+            </div>
+            <div class="mt-4 flex flex-wrap justify-center gap-2 min-h-[40px]" id="placed-yellow"></div>
+        </div>
+    </div>
+
+    <!-- Feedback Message -->
+    <div id="feedback" class="h-8 text-xl font-medium text-blue-600 mb-4"></div>
+
+    <script>
+        const itemsData = [
+            { id: 1, name: 'Quả Táo', icon: '🍎', color: 'red' },
+            { id: 2, name: 'Xe Cứu Hỏa', icon: '🚒', color: 'red' },
+            { id: 3, name: 'Dâu Tây', icon: '🍓', color: 'red' },
+            { id: 4, name: 'Cá Xanh', icon: '🐟', color: 'blue' },
+            { id: 5, name: 'Đám Mây', icon: '☁️', color: 'blue' },
+            { id: 6, name: 'Ô Tô Xanh', icon: '🚙', color: 'blue' },
+            { id: 7, name: 'Quả Chuối', icon: '🍌', color: 'yellow' },
+            { id: 8, name: 'Mặt Trời', icon: '☀️', color: 'yellow' },
+            { id: 9, name: 'Vịt Con', icon: '🐤', color: 'yellow' }
+        ];
+
+        let draggedElement = null;
+        let score = 0;
+
+        function initGame() {
+            const container = document.getElementById('items-container');
+            container.innerHTML = '';
+            score = 0;
+            document.getElementById('win-modal').classList.add('hidden');
+            document.querySelectorAll('[id^="placed-"]').forEach(el => el.innerHTML = '');
+            
+            // Xáo trộn đồ vật
+            const shuffledItems = [...itemsData].sort(() => Math.random() - 0.5);
+
+            shuffledItems.forEach(item => {
+                const el = document.createElement('div');
+                el.className = 'drag-item bg-white p-3 rounded-2xl shadow-md text-4xl md:text-5xl cursor-grab select-none';
+                el.innerHTML = item.icon;
+                el.draggable = true;
+                el.dataset.id = item.id;
+                el.dataset.color = item.color;
+                
+                // Mouse Events
+                el.addEventListener('dragstart', handleDragStart);
+                el.addEventListener('dragend', handleDragEnd);
+                
+                // Touch Events
+                el.addEventListener('touchstart', handleTouchStart, {passive: false});
+                el.addEventListener('touchmove', handleTouchMove, {passive: false});
+                el.addEventListener('touchend', handleTouchEnd);
+
+                container.appendChild(el);
+            });
+        }
+
+        // --- Desktop Drag and Drop ---
+        function handleDragStart(e) {
+            draggedElement = this;
+            this.style.opacity = '0.5';
+            showFeedback("Đang chọn " + itemsData.find(i => i.id == this.dataset.id).name);
+        }
+
+        function handleDragEnd() {
+            this.style.opacity = '1';
+        }
+
+        // --- Touch Events (For Tablets) ---
+        let touchOffsetX = 0;
+        let touchOffsetY = 0;
+
+        function handleTouchStart(e) {
+            const touch = e.touches[0];
+            draggedElement = this;
+            const rect = this.getBoundingClientRect();
+            touchOffsetX = touch.clientX - rect.left;
+            touchOffsetY = touch.clientY - rect.top;
+            this.style.position = 'fixed';
+            this.style.zIndex = '1000';
+            updateTouchPos(touch.clientX, touch.clientY);
+            e.preventDefault();
+        }
+
+        function handleTouchMove(e) {
+            if (!draggedElement) return;
+            const touch = e.touches[0];
+            updateTouchPos(touch.clientX, touch.clientY);
+            
+            // Check hover effect for drop zones
+            const zones = document.querySelectorAll('.drop-zone');
+            zones.forEach(zone => {
+                const rect = zone.getBoundingClientRect();
+                if (touch.clientX > rect.left && touch.clientX < rect.right &&
+                    touch.clientY > rect.top && touch.clientY < rect.bottom) {
+                    zone.classList.add('hover');
+                } else {
+                    zone.classList.remove('hover');
+                }
+            });
+            e.preventDefault();
+        }
+
+        function handleTouchEnd(e) {
+            if (!draggedElement) return;
+            const touch = e.changedTouches[0];
+            const zones = document.querySelectorAll('.drop-zone');
+            let dropped = false;
+
+            zones.forEach(zone => {
+                zone.classList.remove('hover');
+                const rect = zone.getBoundingClientRect();
+                if (touch.clientX > rect.left && touch.clientX < rect.right &&
+                    touch.clientY > rect.top && touch.clientY < rect.bottom) {
+                    checkMatch(draggedElement, zone);
+                    dropped = true;
+                }
+            });
+
+            if (!dropped) {
+                resetElementPos(draggedElement);
+            }
+            draggedElement = null;
+        }
+
+        function updateTouchPos(x, y) {
+            draggedElement.style.left = (x - touchOffsetX) + 'px';
+            draggedElement.style.top = (y - touchOffsetY) + 'px';
+        }
+
+        function resetElementPos(el) {
+            el.style.position = 'static';
+            el.style.zIndex = '10';
+        }
+
+        // --- Logic Xử Lý ---
+        const dropZones = document.querySelectorAll('.drop-zone');
+        dropZones.forEach(zone => {
+            zone.addEventListener('dragover', e => {
+                e.preventDefault();
+                zone.classList.add('hover');
+            });
+            zone.addEventListener('dragleave', () => zone.classList.remove('hover'));
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.classList.remove('hover');
+                checkMatch(draggedElement, zone);
+            });
+        });
+
+        function checkMatch(itemEl, zoneEl) {
+            const itemColor = itemEl.dataset.color;
+            const zoneColor = zoneEl.dataset.color;
+
+            if (itemColor === zoneColor) {
+                // Đúng màu
+                score++;
+                showFeedback("Đúng rồi! Giỏi quá! 👏", "text-green-600");
+                
+                // Hiệu ứng di chuyển vào thùng
+                const placedContainer = document.getElementById('placed-' + zoneColor);
+                const clone = document.createElement('div');
+                clone.className = 'text-2xl success-pop';
+                clone.innerHTML = itemEl.innerHTML;
+                placedContainer.appendChild(clone);
+                
+                itemEl.remove();
+
+                if (score === itemsData.length) {
+                    setTimeout(showWin, 500);
+                }
+            } else {
+                // Sai màu
+                showFeedback("Ôi, nhầm rồi! Thử lại nhé!", "text-red-500");
+                resetElementPos(itemEl);
+            }
+        }
+
+        function showFeedback(msg, colorClass = "text-blue-600") {
+            const fb = document.getElementById('feedback');
+            fb.textContent = msg;
+            fb.className = `h-8 text-xl font-medium mb-4 ${colorClass}`;
+        }
+
+        function showWin() {
+            document.getElementById('win-modal').classList.remove('hidden');
+            createConfetti();
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        function createConfetti() {
+            for (let i = 0; i < 50; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'confetti';
+                conf.style.left = Math.random() * 100 + 'vw';
+                conf.style.backgroundColor = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff'][Math.floor(Math.random() * 5)];
+                conf.style.transform = `rotate(${Math.random() * 360}deg)`;
+                document.body.appendChild(conf);
+
+                const animation = conf.animate([
+                    { top: '-10px', opacity: 1 },
+                    { top: '100vh', opacity: 0, transform: `rotate(${Math.random() * 720}deg)` }
+                ], {
+                    duration: 2000 + Math.random() * 3000,
+                    easing: 'cubic-bezier(0, .9, .6, 1)'
+                });
+
+                animation.onfinish = () => conf.remove();
+            }
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
